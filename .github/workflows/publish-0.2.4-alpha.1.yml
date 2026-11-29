@@ -1,0 +1,84 @@
+name: Publish KeePassDX-FIDO2 0.2.4-alpha.1
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/0.2.4-alpha.1-content-observer]
+    paths: [.github/workflows/publish-0.2.4-alpha.1.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-keepassdx-0.2.4-alpha.1
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'ordanexa/KeePassDX-FIDO2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_REPO: ordanexa/fidoparole-android-reader
+      BUILD_RUN: '46266076814'
+      BUILD_SHA: 7fc28fc68c35132b2280e1b1ccc559313919d3b6
+      SOURCE_SHA: e1d6462ba17ba411b3e2cf7a165a633fbb9cebaf
+      ARTIFACT_NAME: keepassdx-fido2-0.2.4-alpha.1-e1d6462
+      APK: keepassdx-fido2-0.2.4-alpha.1.apk
+      TAG: v0.2.4-alpha.1
+    steps:
+      - name: Wait for pinned signed build and download artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 90); do
+            gh api "repos/$BUILD_REPO/actions/runs/$BUILD_RUN" > run.json
+            jq -e --arg sha "$BUILD_SHA" '.head_sha == $sha' run.json >/dev/null
+            if [ "$(jq -r .status run.json)" = completed ]; then
+              jq -e '.conclusion == "success"' run.json >/dev/null
+              break
+            fi
+            sleep 30
+          done
+          jq -e '.status == "completed" and .conclusion == "success"' run.json >/dev/null
+          gh api "repos/$BUILD_REPO/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          jq -e --arg name "$ARTIFACT_NAME" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0] else error("Expected one artifact") end' artifacts.json > artifact.json
+          artifact_id="$(jq -r .id artifact.json)"
+          gh api "repos/$BUILD_REPO/actions/artifacts/$artifact_id/zip" > artifact.zip
+          digest="$(jq -r '.digest // empty' artifact.json)"
+          if [[ "$digest" == sha256:* ]]; then
+            printf '%s  artifact.zip\n' "${digest#sha256:}" | sha256sum -c -
+          fi
+          python3 - <<'PYTHON'
+          import os, pathlib, zipfile, hashlib
+          apk = os.environ['APK']
+          expected = {apk, 'SOURCE_COMMIT', 'SHA256SUMS'}
+          with zipfile.ZipFile('artifact.zip') as archive:
+              names = archive.namelist()
+              assert len(names) == len(set(names))
+              assert expected <= set(names) <= expected | {apk + '.idsig'}
+              assert archive.read('SOURCE_COMMIT').decode().strip() == os.environ['SOURCE_SHA']
+              checksum = archive.read('SHA256SUMS').decode().split()
+              assert len(checksum) == 2 and checksum[1] == apk
+              assert hashlib.sha256(archive.read(apk)).hexdigest() == checksum[0]
+              for name in expected:
+                  pathlib.Path(name).write_bytes(archive.read(name))
+          PYTHON
+          sha256sum -c SHA256SUMS
+      - name: Independently verify signing identity and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+          "$tools/apksigner" verify --verbose --print-certs "$APK" > signature.txt
+          grep -Fq 'Signer #1 certificate SHA-256 digest: 707f6d453412ec20afbf0aa498d6c63d07c3d4548688030b45f5cd7b04c8b485' signature.txt
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          "$tools/aapt" dump badging "$APK" > badging.txt
+          grep -Fq "package: name='com.kunzisoft.keepass.fido2' versionCode='45825' versionName='4.5.8-fido2-0.2.4-alpha.1'" badging.txt
+      - name: Publish experimental pre-release only
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/releases/0.2.4-alpha.1.md?ref=$SOURCE_SHA" --jq '.content' | base64 --decode > RELEASE_NOTES.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title 'KeePassDX-FIDO2 0.2.4-alpha.1 — ContentObserver experiment' --prerelease --latest=false --notes-file RELEASE_NOTES.md "$APK" SHA256SUMS SOURCE_COMMIT
