@@ -32,6 +32,8 @@ import com.kunzisoft.keepass.utils.AppUtil.getLimits
 import com.kunzisoft.keepass.utils.clear
 import com.kunzisoft.keepass.utils.getUriOutputStream
 import java.io.File
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 
 open class SaveDatabaseRunnable(
     protected var context: Context,
@@ -63,11 +65,19 @@ open class SaveDatabaseRunnable(
             try {
                 val contentResolver = context.contentResolver
                 mMasterCredential = mainCredential?.toMasterCredential(contentResolver)
+                // Track the exact encrypted bytes sent to the provider, not its metadata.
+                val trackWrite = databaseCopyUri == null &&
+                    database.fileUri?.isGoogleDriveDocument() == true
+                val digest = if (trackWrite) MessageDigest.getInstance("SHA-256") else null
+                var outputOpened = false
                 // Build temp database file to avoid file corruption if error
                 database.saveData(
                     cacheFile = File.createTempFile("db_", ".tmp", context.cacheDir),
                     databaseOutputStream = {
-                        contentResolver.getUriOutputStream(databaseCopyUri ?: database.fileUri)
+                        contentResolver.getUriOutputStream(databaseCopyUri ?: database.fileUri)?.let {
+                            outputOpened = true
+                            if (digest != null) DigestOutputStream(it, digest) else it
+                        }
                     },
                     masterCredential = mMasterCredential,
                     challengeResponseRetriever = cachingRetriever,
@@ -75,6 +85,7 @@ open class SaveDatabaseRunnable(
                 )
                 // Indicate data was saved only if it's not a new location
                 if (databaseCopyUri == null) {
+                    database.contentFingerprint.saved(if (outputOpened) digest?.digest()?.toFingerprintHex() else null)
                     database.indicateUpToDateData()
                 }
             } catch (e: DatabaseException) {

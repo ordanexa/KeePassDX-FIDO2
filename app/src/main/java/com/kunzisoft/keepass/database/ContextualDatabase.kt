@@ -51,6 +51,7 @@ class ContextualDatabase: DatabaseInfo() {
         private set
 
     internal val externalReloadState = ExternalDatabaseReloadState()
+    internal val contentFingerprint = DatabaseContentFingerprint()
 
     // To defined if unsaved data still remaining
     private val mDataModifiedSinceLastLoading = MutableStateFlow(false)
@@ -179,6 +180,7 @@ class ContextualDatabase: DatabaseInfo() {
         super.clearAndClose(filesDirectory)
         this.fileUri = null
         snapFileDatabaseInfo = null
+        contentFingerprint.loaded(null)
         indicateUpToDateData()
     }
 

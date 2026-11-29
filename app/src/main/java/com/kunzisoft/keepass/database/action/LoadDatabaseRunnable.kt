@@ -52,6 +52,7 @@ class LoadDatabaseRunnable(
             val contentResolver = context.contentResolver
             val databaseStream = contentResolver.getFreshDatabaseInputStream(mDatabaseUri)
                 ?: throw UnknownDatabaseLocationException()
+            val trackedStream = if (mDatabaseUri.isGoogleDriveDocument()) FingerprintedDatabaseInput(databaseStream) else null
             masterCredential = mMainCredential.toMasterCredential(contentResolver)
             mDatabase.apply {
                 // Clear binaries before database loading
@@ -59,7 +60,7 @@ class LoadDatabaseRunnable(
                 // Save database URI
                 fileUri = mDatabaseUri
                 loadData(
-                    databaseStream = databaseStream,
+                    databaseStream = trackedStream ?: databaseStream,
                     masterCredential = masterCredential!!,
                     challengeResponseRetriever = mChallengeResponseRetriever,
                     readOnly = mReadonly,
@@ -69,6 +70,7 @@ class LoadDatabaseRunnable(
                     fixDuplicateUUID = mFixDuplicateUUID,
                     progressTaskUpdater = progressTaskUpdater
                 )
+                contentFingerprint.loaded(trackedStream?.fingerprint)
                 indicateUpToDateData()
             }
         } catch (e: Exception) {

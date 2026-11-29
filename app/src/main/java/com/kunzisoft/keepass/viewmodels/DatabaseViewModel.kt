@@ -224,6 +224,10 @@ class DatabaseViewModel(application: Application): AndroidViewModel(application)
         }
     }
 
+    internal fun checkObservedDatabaseChange(uri: Uri, allowed: () -> Boolean, report: (String) -> Unit) {
+        mDatabaseTaskProvider.checkObservedDatabaseChange(uri, allowed, report)
+    }
+
     fun checkChanges(allowAutomaticReload: Boolean = false) {
         mDatabaseTaskProvider.checkChanges(allowAutomaticReload)
     }
