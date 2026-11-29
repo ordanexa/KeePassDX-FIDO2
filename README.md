@@ -8,13 +8,13 @@ KeePassDX-FIDO2 is Ordanexa's independent fork of [Kunzisoft/KeePassDX](https://
 
 The KDBX remains compatible with standard KeePass clients such as KeePassXC. The app encrypts a local copy of the master password using a token-derived key; it does not change the database format or enforce the token as a mandatory database factor.
 
-## Download — 0.2.2
+## Download — 0.2.3
 
 **[Download latest APK](https://github.com/ordanexa/KeePassDX-FIDO2/releases/latest)**
 
 [All releases](https://github.com/ordanexa/KeePassDX-FIDO2/releases)
 
-**0.2.2** improves the Google Drive refresh sequence and automatically reloads clean databases when external changes are detected in the normal foreground database group view. Local unsaved edits and active editing are excluded. The synchronization changes are isolated on the [upstream-compatible branch](https://github.com/ordanexa/KeePassDX-FIDO2/tree/upstream/google-drive-refresh). Cloud freshness and safe concurrent writes are not guaranteed; device acceptance remains pending. Install over the existing app to preserve enrollment and saved PINs. **Do not uninstall or clear app data.**
+**0.2.3** removes the periodic 15-second polling introduced in 0.2.2. Google Drive refresh on Open and Reload, change detection on returning to the app, and automatic reload of clean databases after detected external changes remain in place. Local unsaved edits and active editing are excluded. Google Drive synchronization latency determines when changes become visible; continuous foreground synchronization is not guaranteed. The synchronization changes are isolated on the [upstream-compatible branch](https://github.com/ordanexa/KeePassDX-FIDO2/tree/upstream/google-drive-refresh). Cloud freshness and safe concurrent writes are not guaranteed; final device acceptance remains pending. Install over the existing app to preserve enrollment and saved PINs. **Do not uninstall or clear app data.**
 
 | Requirement | Supported scope |
 | --- | --- |
