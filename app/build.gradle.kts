@@ -92,8 +92,8 @@ android {
         }
         create("fido2") {
             minSdk = 33
-            versionNameSuffix = "-fido2-0.2.3"
-            versionCode = 45824
+            versionNameSuffix = "-fido2-0.2.4-alpha.2"
+            versionCode = 45826
             dimension = "version"
             applicationIdSuffix = ".fido2"
             buildConfigField("String", "BUILD_VERSION", "\"fido2\"")
