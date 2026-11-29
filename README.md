@@ -14,7 +14,9 @@ The KDBX remains compatible with standard KeePass clients such as KeePassXC. The
 
 [All releases](https://github.com/ordanexa/KeePassDX-FIDO2/releases)
 
-**0.2.3** removes the periodic 15-second polling introduced in 0.2.2. Google Drive refresh on Open and Reload, change detection on returning to the app, and automatic reload of clean databases after detected external changes remain in place. Local unsaved edits and active editing are excluded. Google Drive synchronization latency determines when changes become visible; continuous foreground synchronization is not guaranteed. The synchronization changes are isolated on the [upstream-compatible branch](https://github.com/ordanexa/KeePassDX-FIDO2/tree/upstream/google-drive-refresh). Cloud freshness and safe concurrent writes are not guaranteed; final device acceptance remains pending. Install over the existing app to preserve enrollment and saved PINs. **Do not uninstall or clear app data.**
+**Stable freeze — 2026-11-29:** [0.2.4](https://github.com/ordanexa/KeePassDX-FIDO2/releases/tag/v0.2.4) is the owner-accepted production baseline. It keeps the Google Drive refresh behavior of 0.2.3 and opens the last successfully used database directly at the login screen. The 0.2.4 alpha observer experiments are excluded. Feature development is frozen; changes require an explicit maintenance decision and a new tested release. See [release verification and maintenance policy](docs/releases/0.2.4.md).
+
+Install over the existing app to preserve enrollment and saved PINs. **Do not uninstall or clear app data.**
 
 | Requirement | Supported scope |
 | --- | --- |
@@ -28,13 +30,13 @@ The KDBX remains compatible with standard KeePass clients such as KeePassXC. The
 
 ## Google Drive database storage
 
-**Recommended:** In the Google Drive app, mark your KDBX database as **Available offline** on each Android device. This keeps a local copy accessible even without an internet connection. Offline availability is not a guarantee of immediate synchronization: allow Google Drive to synchronize changes before opening or reloading the database on another device. Online-only operation has not yet been verified in the final release test. Avoid simultaneous edits on multiple devices.
+**Recommended:** In the Google Drive app, mark your KDBX database as **Available offline** on each Android device. This keeps a local copy accessible even without an internet connection. Offline availability is not a guarantee of immediate synchronization: allow Google Drive to synchronize changes before opening or reloading the database on another device. Opening and manual Reload were confirmed by the owner in the 0.2.3/0.2.4 device tests. A continuously open database does not reliably reload itself; wait for Drive synchronization and use manual Reload. Online-only behavior was not separately established. Avoid simultaneous edits on multiple devices. The [isolated upstream patch](https://github.com/ordanexa/KeePassDX-FIDO2/tree/upstream/google-drive-refresh-develop) adds no network access or dependencies. ContentObserver registration succeeded in the alpha test but did not yield an event for the tested remote change; the observer is not included.
 
 ## Everyday login
 
 On normal startup, the last successfully opened database is selected automatically when remembering locations and recent files are enabled. **Cancel** or Back returns to the database selection screen, where you can open another database or create a new one. If no accessible remembered database is available, the selection screen opens instead. Authentication is still required. The Google Drive refresh implementation remains the stable 0.2.3 version; the experimental observer is not included.
 
-1. Select your database. When NFC is available and enabled, **NFC is selected automatically**; otherwise use USB-C. **USB verwenden** and **NFC verwenden** let you change the connection.
+1. Open the app. The last used database opens directly at login when available; choose a database if prompted. When NFC is available and enabled, **NFC is selected automatically**; otherwise use USB-C. **USB verwenden** and **NFC verwenden** let you change the connection.
 2. With a saved biometric-protected token PIN, **Token + Fingerprint starts automatically**. If only one token has a saved fingerprint PIN, it is selected directly, even if other tokens are enrolled. With several saved fingerprint PINs, **Token wählen** asks which token to use.
 3. Authorize the fingerprint prompt, then hold the token against the NFC antenna when asked. Over USB-C, connect the token and touch it when prompted.
 4. Without a saved PIN, enter the Token PIN. **Token PIN verwenden** explicitly chooses manual entry. Cancelling the fingerprint prompt enables manual PIN entry without an automatic prompt loop.
@@ -43,7 +45,7 @@ To enable fingerprint login, first enroll the token using **Token hinzufügen**,
 
 **Master Password verwenden** remains available for recovery. Any Key File required by the database remains required. See [login, NFC and fingerprint details](docs/fido2-unlock-ui.md), [multiple tokens](docs/fido2-multiple-tokens.md) and [Key Files](docs/fido2-key-file.md).
 
-The owner confirmed USB token + fingerprint, NFC token + fingerprint and the automatic login defaults on their device. Individual negative/recovery cases and broader device compatibility are not exhaustively validated. The one-saved-PIN selection refinement is included in 0.2.0; its device acceptance remains open.
+The owner confirmed USB token + fingerprint, NFC token + fingerprint and the automatic login defaults on their device. Individual negative/recovery cases and broader device compatibility are not exhaustively validated. The owner confirmed the 0.2.4 practical tests as expected on 2026-11-29. Individual negative, recovery, multi-token and Key File test cases were not exhaustively enumerated.
 
 ## What this fork adds
 
@@ -118,7 +120,8 @@ The repository is `ordanexa/KeePassDX-FIDO2`; the Android app is named **KeePass
 
 - `feature/fido2-hmac-secret` is this fork's **default branch** and contains the modified application.
 - `master` is reserved for the upstream KeePassDX baseline.
-- To update: sync **master** with upstream, merge those changes into the FIDO2 branch, resolve conflicts, run tests, build and verify a signed APK, then publish a new release.
+- **Freeze:** v0.2.4 is the accepted baseline. Do not automatically merge upstream, change signing configuration or publish a new build; explicitly authorize maintenance, verify the candidate, and use a new release/version code. The upstream-only contribution is separate and does not modify the released app.
+- If maintenance is explicitly approved: sync **master** with upstream, merge those changes into the FIDO2 branch, resolve conflicts, run tests, build and verify a signed APK, then publish a new release.
 - Syncing `master` alone does not update the modified app.
 - Release tags identify the source used for each published APK. Signing credentials are not stored in this public repository.
 

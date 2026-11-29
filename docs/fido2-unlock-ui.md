@@ -1,5 +1,7 @@
 # FIDO2 unlock screen
 
+> Current stable baseline: [0.2.4 release and freeze](releases/0.2.4.md). On normal startup, the last successfully opened or created database leads directly to login; Cancel or Back returns to selection. Owner acceptance reported on 2026-11-29. The sections below preserve the historical development and test record; historical pending tests are not claims of new failures.
+
 The FIDO2 variant hides the legacy hardware-key row and ignores any restored hardware-key selection. Other variants keep their original credential view.
 
 The credential screen checks USB connection state while visible, including tokens already attached when opened. A connected compatible USB token changes the main input label to **Token PIN**. The normal Open button and keyboard Done submit that PIN to the token flow. Without the token, the input remains **Master Password**. Changing modes clears the input.
