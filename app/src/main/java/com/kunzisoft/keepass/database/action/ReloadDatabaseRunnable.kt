@@ -20,6 +20,15 @@
 package com.kunzisoft.keepass.database.action
 
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.DocumentsContract
+import android.util.Log
+import android.widget.Toast
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import com.kunzisoft.keepass.database.ContextualDatabase
 import com.kunzisoft.keepass.database.exception.UnknownDatabaseLocationException
 import com.kunzisoft.keepass.tasks.ActionRunnable
@@ -37,11 +46,51 @@ class ReloadDatabaseRunnable(
     private val binaryDir = context.getBinaryDir()
     var afterReloadDatabase : ((Result) -> Unit)? = null
 
+    private var diagnostic: String? = null
+
+    private fun metadata(uri: Uri): String {
+        return try {
+            val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE)
+            context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    columns.joinToString(" ") { column ->
+                        val index = cursor.getColumnIndex(column)
+                        val value = if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else null
+                        "$column=$value"
+                    }
+                } else "no metadata"
+            } ?: "no metadata"
+        } catch (e: Exception) {
+            "metadata unavailable (${e.javaClass.simpleName})"
+        }
+    }
+
     override fun onActionRun() {
         try {
             mDatabase.apply {
-                val databaseStream = context.contentResolver.getUriInputStream(fileUri)
+                val uri = fileUri
+                val isDrive = uri != null && uri.scheme == "content" &&
+                    uri.authority == "com.google.android.apps.docs.storage"
+                var refresh = "not requested"
+                var before = "n/a"
+                var after = "n/a"
+                if (isDrive && uri != null) {
+                    before = metadata(uri)
+                    refresh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        try {
+                            context.contentResolver.refresh(uri, null, null).toString()
+                        } catch (e: Exception) {
+                            "error (${e.javaClass.simpleName})"
+                        }
+                    } else "unsupported API"
+                    after = metadata(uri)
+                    Log.i("KdbxReload", "refresh=$refresh before=[$before] after=[$after]")
+                }
+                val rawStream = context.contentResolver.getUriInputStream(uri)
                     ?: throw UnknownDatabaseLocationException()
+                val digest = if (isDrive) MessageDigest.getInstance("SHA-256") else null
+                val databaseStream = if (digest != null) DigestInputStream(rawStream, digest) else rawStream
                 // Clear before database load
                 clearIndexesAndBinaries(binaryDir)
                 reloadData(
@@ -49,6 +98,12 @@ class ReloadDatabaseRunnable(
                     limits = context.getLimits(),
                     progressTaskUpdater = progressTaskUpdater
                 )
+                // Digest of encrypted bytes actually read by the parser, not a cloud freshness guarantee.
+                if (digest != null) {
+                    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    Log.i("KdbxReload", "loaded stream SHA-256=$hash refresh=$refresh metadata=[$after]")
+                    diagnostic = "Reload: refresh=$refresh\nSHA-256: ${hash.take(12)}"
+                }
                 wasReloaded = true
                 indicateUpToDateData()
             }
@@ -59,5 +114,10 @@ class ReloadDatabaseRunnable(
 
     override fun onFinishRun() {
         afterReloadDatabase?.invoke(result)
+        diagnostic?.let { message ->
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
