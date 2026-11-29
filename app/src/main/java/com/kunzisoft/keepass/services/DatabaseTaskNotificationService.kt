@@ -85,6 +85,7 @@ import com.kunzisoft.keepass.utils.getParcelableList
 import com.kunzisoft.keepass.utils.getSerializableCompat
 import com.kunzisoft.keepass.utils.getSerializableExtraCompat
 import com.kunzisoft.keepass.utils.putParcelableList
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -116,6 +117,7 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
     private var mSavingActionsRunning = 0
     private var mTaskRemovedRequested = false
     private var mSaveState = false
+    private var lastLocalSaveElapsed = 0L
 
     private var mProgressMessage: ProgressMessage = ProgressMessage(R.string.database_opened)
 
@@ -203,6 +205,9 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
             val database = mDatabase ?: return
             val uri = database.fileUri ?: return
             if (!database.loaded) return
+            // Allow the provider to settle after our own write before comparing snapshots.
+            if (uri.isGoogleDriveDocument() && lastLocalSaveElapsed > 0L &&
+                SystemClock.elapsedRealtime() - lastLocalSaveElapsed < 15000L) return
             val previous = database.snapFileDatabaseInfo
             database.saveDatabaseInfo(applicationContext)
             val current = database.snapFileDatabaseInfo ?: return
@@ -452,6 +457,10 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
                                     )
                                 }
                             } finally {
+                                // Do not treat a delayed metadata update of our own save as an external edit.
+                                if (isSavingAction && result.isSuccess) {
+                                    lastLocalSaveElapsed = SystemClock.elapsedRealtime()
+                                }
                                 // Save the database info after performing action
                                 if (save)
                                     saveDatabaseInfo()

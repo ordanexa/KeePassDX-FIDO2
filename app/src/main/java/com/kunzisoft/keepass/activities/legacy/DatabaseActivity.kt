@@ -23,6 +23,7 @@ import com.kunzisoft.keepass.activities.dialogs.DatabaseChangedDialogFragment.Co
 import com.kunzisoft.keepass.activities.dialogs.PasswordEncodingDialogFragment
 import com.kunzisoft.keepass.activities.stylish.StylishActivity
 import com.kunzisoft.keepass.credentialprovider.EntrySelectionHelper.setActivityResult
+import com.kunzisoft.keepass.database.action.isGoogleDriveDocument
 import com.kunzisoft.keepass.database.ContextualDatabase
 import com.kunzisoft.keepass.database.DatabaseTaskProvider.Companion.startDatabaseService
 import com.kunzisoft.keepass.database.MainCredential
@@ -140,7 +141,7 @@ abstract class DatabaseActivity : StylishActivity(), DatabaseRetrieval {
                                         if (allowAutomaticDatabaseReload() &&
                                             mDatabase?.externalReloadState?.canClaim() == true &&
                                             uiState.newDatabaseInfo.exists &&
-                                            uiState.newDatabaseInfo.fileUri?.authority == "com.google.android.apps.docs.storage") {
+                                            uiState.newDatabaseInfo.fileUri?.isGoogleDriveDocument() == true) {
                                             mDatabaseViewModel.checkChanges(true)
                                         } else showDatabaseChangedDialog(
                                             uiState.previousDatabaseInfo,
