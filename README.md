@@ -26,6 +26,10 @@ The KDBX remains compatible with standard KeePass clients such as KeePassXC. The
 | Database | KDBX with Master Password and optional Key File |
 | App package | `com.kunzisoft.keepass.fido2` — installs alongside standard KeePassDX |
 
+## Google Drive database storage
+
+**Recommended:** In the Google Drive app, mark your KDBX database as **Available offline** on each Android device. This keeps a local copy accessible even without an internet connection. Offline availability is not a guarantee of immediate synchronization: allow Google Drive to synchronize changes before opening or reloading the database on another device. Online-only operation has not yet been verified in the final release test. Avoid simultaneous edits on multiple devices.
+
 ## Everyday login
 
 1. Select your database. When NFC is available and enabled, **NFC is selected automatically**; otherwise use USB-C. **USB verwenden** and **NFC verwenden** let you change the connection.
