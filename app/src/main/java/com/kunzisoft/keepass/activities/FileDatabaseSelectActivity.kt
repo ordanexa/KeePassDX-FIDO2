@@ -49,7 +49,6 @@ import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.createDatabas
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.openFile
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerCreateDatabaseFile
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerOpenFile
-import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.setOpenFileClickListener
 import com.kunzisoft.keepass.activities.legacy.DatabaseModeActivity
 import com.kunzisoft.keepass.adapters.FileDatabaseHistoryAdapter
 import com.kunzisoft.keepass.app.database.FileDatabaseHistoryAction
@@ -152,7 +151,12 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
         openDatabaseButtonView = findViewById(R.id.open_database_button)
         openDatabaseButtonView?.setOnClickListener {
             consumeStartupLogin()
-            openFile(openDatabaseFileResultLauncher)
+            openFile(openDatabaseFileResultLauncher, getContent = false)
+        }
+        openDatabaseButtonView?.setOnLongClickListener {
+            consumeStartupLogin()
+            openFile(openDatabaseFileResultLauncher, getContent = true)
+            true
         }
 
         // History list
