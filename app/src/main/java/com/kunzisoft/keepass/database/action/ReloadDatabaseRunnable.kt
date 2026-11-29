@@ -20,7 +20,11 @@
 package com.kunzisoft.keepass.database.action
 
 import android.content.Context
+import com.kunzisoft.keepass.utils.getUriInputStream
+import java.io.File
+import java.io.IOException
 import com.kunzisoft.keepass.database.ContextualDatabase
+import com.kunzisoft.keepass.database.DatabaseContentFingerprint
 import com.kunzisoft.keepass.database.exception.UnknownDatabaseLocationException
 import com.kunzisoft.keepass.tasks.ActionRunnable
 import com.kunzisoft.keepass.tasks.ProgressTaskUpdater
@@ -29,7 +33,8 @@ import com.kunzisoft.keepass.utils.AppUtil.getLimits
 class ReloadDatabaseRunnable(
     private val context: Context,
     private val mDatabase: ContextualDatabase,
-    private val progressTaskUpdater: ProgressTaskUpdater?
+    private val progressTaskUpdater: ProgressTaskUpdater?,
+    private val expectedFingerprint: String? = null
 ) : ActionRunnable() {
 
     var afterReloadDatabase : ((Result) -> Unit)? = null
@@ -37,16 +42,40 @@ class ReloadDatabaseRunnable(
     override fun onActionRun() {
         try {
             mDatabase.apply {
-                val databaseStream = context.contentResolver.getFreshDatabaseInputStream(fileUri)
-                    ?: throw UnknownDatabaseLocationException()
-                reloadData(
-                    databaseStream = databaseStream,
-                    limits = context.getLimits(),
-                    progressTaskUpdater = progressTaskUpdater
-                )
-                iconDrawableFactory.clearCache()
-                wasReloaded = true
-                indicateUpToDateData()
+                val resolver = context.contentResolver
+                // For observer-triggered reloads, verify the exact encrypted candidate before
+                // decryption. Never reload a different or stale stream after the probe.
+                var snapshot: File? = null
+                try {
+                    val databaseStream = if (expectedFingerprint != null) {
+                        if (!externalReloadState.canPerformClaimedReload())
+                            throw IOException("Automatic reload no longer safe")
+                        val candidate = File.createTempFile("observer_", ".kdbx", context.cacheDir)
+                        snapshot = candidate
+                        val input = resolver.getUriInputStream(fileUri)
+                            ?: throw UnknownDatabaseLocationException()
+                        input.use { source -> candidate.outputStream().use { source.copyTo(it) } }
+                        val actual = candidate.inputStream().use { fingerprintStream(it) }
+                        if (actual != expectedFingerprint ||
+                            contentFingerprint.classify(actual) != DatabaseContentFingerprint.Change.CHANGED)
+                            throw IOException("Database changed during reload; retry manually")
+                        candidate.inputStream()
+                    } else resolver.getFreshDatabaseInputStream(fileUri)
+                        ?: throw UnknownDatabaseLocationException()
+                    val tracked = if (fileUri?.isGoogleDriveDocument() == true)
+                        FingerprintedDatabaseInput(databaseStream) else null
+                    reloadData(
+                        databaseStream = tracked ?: databaseStream,
+                        limits = context.getLimits(),
+                        progressTaskUpdater = progressTaskUpdater
+                    )
+                    contentFingerprint.loaded(tracked?.fingerprint)
+                    iconDrawableFactory.clearCache()
+                    wasReloaded = true
+                    indicateUpToDateData()
+                } finally {
+                    snapshot?.delete()
+                }
             }
         } catch (e: Exception) {
             setError(e)

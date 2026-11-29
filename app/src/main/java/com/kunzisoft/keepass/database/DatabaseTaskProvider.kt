@@ -124,6 +124,12 @@ class DatabaseTaskProvider(
         }
     }
 
+    internal fun checkObservedDatabaseChange(uri: Uri, allowed: () -> Boolean, report: (String) -> Unit) {
+        val service = mBinder?.getService()
+        if (service == null) report("Drive event: database service unavailable")
+        else service.checkObservedDatabaseChange(uri, allowed, report)
+    }
+
     fun checkChanges(allowAutomaticReload: Boolean = false) {
         mBinder?.getService()?.apply {
             // Don't check Database to keep the first instance, only metadata are important

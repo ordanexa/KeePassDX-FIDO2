@@ -37,6 +37,8 @@ internal class ExternalDatabaseReloadState {
         claimed = false
     }
 
+    @Synchronized fun hasLocalChanges(): Boolean = localDirty
+
     @Synchronized fun canClaim(): Boolean =
         externalPending && !localDirty && !claimed
 

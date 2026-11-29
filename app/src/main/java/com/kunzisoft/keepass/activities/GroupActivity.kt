@@ -83,6 +83,9 @@ import com.kunzisoft.keepass.credentialprovider.UserVerificationHelper.Companion
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasskeyHelper.buildPasskeyResponseAndSetResult
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasswordHelper.buildPasswordResponseAndSetResult
 import com.kunzisoft.keepass.database.ContextualDatabase
+import com.kunzisoft.keepass.database.DatabaseContentObserver
+import com.kunzisoft.keepass.database.action.isGoogleDriveDocument
+import android.widget.Toast
 import com.kunzisoft.keepass.database.element.DateInstant
 import com.kunzisoft.keepass.database.element.EntryId
 import com.kunzisoft.keepass.database.exception.RegisterInReadOnlyDatabaseException
@@ -130,6 +133,8 @@ import com.kunzisoft.keepass.viewmodels.UserVerificationViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.collectLatest
 import java.util.EnumSet
 
 
@@ -297,6 +302,41 @@ class GroupActivity : DatabaseLockActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Register only while the normal browsing screen is resumed. No periodic work.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                mDatabaseViewModel.databaseState.collectLatest { database ->
+                    val uri = database?.fileUri
+                    if (database?.loaded != true || uri == null ||
+                        !uri.isGoogleDriveDocument() || mSpecialMode != SpecialMode.DEFAULT)
+                        return@collectLatest
+                    val allowed = {
+                        allowAutomaticDatabaseReload() && mDatabase?.fileUri == uri &&
+                            mDatabase?.loaded == true
+                    }
+                    val report: (String) -> Unit = { message ->
+                        if (allowed()) {
+                            Log.i("DatabaseObserver", message)
+                            Toast.makeText(this@GroupActivity, message, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    val observer = DatabaseContentObserver(contentResolver, uri) {
+                        if (allowed()) mDatabaseViewModel.checkObservedDatabaseChange(uri, allowed, report)
+                    }
+                    if (!observer.start()) {
+                        report("Drive observer: registration failed")
+                        return@collectLatest
+                    }
+                    report("Drive observer: active")
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        observer.stop()
+                    }
+                }
+            }
+        }
 
         // Construct main view
         setContentView(layoutInflater.inflate(R.layout.activity_group, null))

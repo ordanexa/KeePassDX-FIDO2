@@ -36,6 +36,9 @@ import com.kunzisoft.keepass.app.database.CipherDatabaseAction
 import com.kunzisoft.keepass.app.database.FileDatabaseHistoryAction
 import com.kunzisoft.keepass.credentialprovider.activity.HardwareKeyActivity
 import com.kunzisoft.keepass.database.ContextualDatabase
+import com.kunzisoft.keepass.database.DatabaseContentFingerprint
+import com.kunzisoft.keepass.database.action.fingerprintStream
+import com.kunzisoft.keepass.utils.getUriInputStream
 import com.kunzisoft.keepass.database.MainCredential
 import com.kunzisoft.keepass.database.ProgressMessage
 import com.kunzisoft.keepass.database.action.BenchmarkKdfRunnable
@@ -118,6 +121,7 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
     private var mTaskRemovedRequested = false
     private var mSaveState = false
     private var lastLocalSaveElapsed = 0L
+    private var observerProbeRunning = false
 
     private var mProgressMessage: ProgressMessage = ProgressMessage(R.string.database_opened)
 
@@ -195,6 +199,70 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
     fun checkDatabase() {
         mDatabaseListeners.forEach { databaseListener ->
             databaseListener.onDatabaseRetrieved(mDatabase)
+        }
+    }
+
+    /**
+     * One read per debounced provider event. No timer, no explicit provider refresh.
+     * The foreground activity must still be safe to reload when the read completes.
+     */
+    internal fun checkObservedDatabaseChange(uri: Uri, allowed: () -> Boolean,
+                                             report: (String) -> Unit) {
+        val database = mDatabase
+        if (database == null || !database.loaded || database.fileUri != uri ||
+            !uri.isGoogleDriveDocument() || !allowed()) return
+        if (mActionRunning != 0 || mSaveState || observerProbeRunning) {
+            report("Drive event: busy; skipped")
+            return
+        }
+        val baseline = database.contentFingerprint.snapshot()
+        if (baseline.current == null) {
+            report("Drive event: no fingerprint; manual reload required")
+            return
+        }
+        observerProbeRunning = true
+        mainScope.launch {
+            try {
+                val observed = withContext(Dispatchers.IO) {
+                    contentResolver.getUriInputStream(uri)?.use { fingerprintStream(it) }
+                }
+                if (!allowed() || mDatabase !== database || !database.loaded ||
+                    database.fileUri != uri || database.contentFingerprint.snapshot() != baseline ||
+                    mActionRunning != 0 || mSaveState) {
+                    report("Drive event: database or activity changed; skipped")
+                    return@launch
+                }
+                if (observed == null) {
+                    report("Drive event: file unavailable")
+                    return@launch
+                }
+                when (database.contentFingerprint.classify(observed)) {
+                    DatabaseContentFingerprint.Change.UNKNOWN ->
+                        report("Drive event: no fingerprint")
+                    DatabaseContentFingerprint.Change.SAME ->
+                        report("Drive event: unchanged; no reload")
+                    DatabaseContentFingerprint.Change.PREVIOUS_LOCAL ->
+                        report("Drive event: previous local save; no reload")
+                    DatabaseContentFingerprint.Change.CHANGED -> {
+                        database.indicateExternalChange()
+                        if (!database.externalReloadState.tryClaim()) {
+                            report("Drive event: local changes; reload blocked")
+                            return@launch
+                        }
+                        report("Drive event: content changed; reloading")
+                        startService(Intent(applicationContext, DatabaseTaskNotificationService::class.java)
+                            .setAction(ACTION_DATABASE_RELOAD_TASK)
+                            .putExtra(AUTOMATIC_RELOAD_URI, uri.toString())
+                            .putExtra(OBSERVER_RELOAD_FINGERPRINT, observed))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                report("Drive event: verification failed")
+            } finally {
+                observerProbeRunning = false
+            }
         }
     }
 
@@ -339,6 +407,7 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
 
         val intentAction = intent?.action
         val automaticReloadUri = intent?.getStringExtra(AUTOMATIC_RELOAD_URI)
+        val observerFingerprint = intent?.getStringExtra(OBSERVER_RELOAD_FINGERPRINT)
         val automaticReload = intentAction == ACTION_DATABASE_RELOAD_TASK &&
             automaticReloadUri != null
         if (automaticReload && (!database.loaded ||
@@ -373,7 +442,7 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
             ACTION_DATABASE_CREATE_TASK -> buildDatabaseCreateActionTask(intent, database)
             ACTION_DATABASE_LOAD_TASK -> buildDatabaseLoadActionTask(intent, database)
             ACTION_DATABASE_MERGE_TASK -> buildDatabaseMergeActionTask(intent, database)
-            ACTION_DATABASE_RELOAD_TASK -> buildDatabaseReloadActionTask(database, automaticReload)
+            ACTION_DATABASE_RELOAD_TASK -> buildDatabaseReloadActionTask(database, automaticReload, observerFingerprint)
             ACTION_DATABASE_ASSIGN_CREDENTIAL_TASK -> buildDatabaseAssignCredentialActionTask(intent, database)
             ACTION_DATABASE_CREATE_GROUP_TASK -> buildDatabaseCreateGroupActionTask(intent, database)
             ACTION_DATABASE_UPDATE_GROUP_TASK -> buildDatabaseUpdateGroupActionTask(intent, database)
@@ -951,12 +1020,14 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
 
     private fun buildDatabaseReloadActionTask(
         database: ContextualDatabase,
-        automaticReload: Boolean
+        automaticReload: Boolean,
+        expectedFingerprint: String? = null
     ): ActionRunnable {
         return ReloadDatabaseRunnable(
             context = this,
             mDatabase = database,
-            progressTaskUpdater = this
+            progressTaskUpdater = this,
+            expectedFingerprint = expectedFingerprint
         ).apply {
             afterReloadDatabase = { result ->
                 // A background provider change is not user activity.
@@ -1468,6 +1539,7 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
         const val ACTION_DATABASE_MERGE_TASK = "ACTION_DATABASE_MERGE_TASK"
         const val ACTION_DATABASE_RELOAD_TASK = "ACTION_DATABASE_RELOAD_TASK"
         private const val AUTOMATIC_RELOAD_URI = "AUTOMATIC_RELOAD_URI"
+        private const val OBSERVER_RELOAD_FINGERPRINT = "OBSERVER_RELOAD_FINGERPRINT"
         const val ACTION_DATABASE_ASSIGN_CREDENTIAL_TASK = "ACTION_DATABASE_ASSIGN_CREDENTIAL_TASK"
         const val ACTION_DATABASE_CREATE_GROUP_TASK = "ACTION_DATABASE_CREATE_GROUP_TASK"
         const val ACTION_DATABASE_UPDATE_GROUP_TASK = "ACTION_DATABASE_UPDATE_GROUP_TASK"
