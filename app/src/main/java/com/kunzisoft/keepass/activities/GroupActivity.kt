@@ -82,6 +82,7 @@ import com.kunzisoft.keepass.credentialprovider.UserVerificationData
 import com.kunzisoft.keepass.credentialprovider.UserVerificationHelper.Companion.checkUserVerification
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasskeyHelper.buildPasskeyResponseAndSetResult
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasswordHelper.buildPasswordResponseAndSetResult
+import com.kunzisoft.keepass.database.action.isGoogleDriveDocument
 import com.kunzisoft.keepass.database.ContextualDatabase
 import com.kunzisoft.keepass.database.element.DateInstant
 import com.kunzisoft.keepass.database.element.EntryId
@@ -287,11 +288,12 @@ class GroupActivity : DatabaseLockActivity() {
     override fun manageDatabaseInfo(): Boolean = true
 
     override fun allowAutomaticDatabaseReload(): Boolean =
-        mSpecialMode == SpecialMode.DEFAULT && !credentialResultLaunched &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            mSpecialMode == SpecialMode.DEFAULT && !credentialResultLaunched &&
             !isFinishing && activeActionMode == null &&
             !supportFragmentManager.isStateSaved &&
             supportFragmentManager.fragments.none {
-                it is DialogFragment && it.isVisible && it !is DatabaseChangedDialogFragment
+                it is DialogFragment && it.isAdded && it !is DatabaseChangedDialogFragment
             }
 
     override fun errorCoordinatorView(): View? = coordinatorError
@@ -302,11 +304,11 @@ class GroupActivity : DatabaseLockActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
-                    delay(15000L)
                     if (allowAutomaticDatabaseReload() &&
-                        mDatabase?.fileUri?.authority == "com.google.android.apps.docs.storage") {
+                        mDatabase?.fileUri?.isGoogleDriveDocument() == true) {
                         mDatabaseViewModel.checkChanges(true)
                     }
+                    delay(15000L)
                 }
             }
         }
