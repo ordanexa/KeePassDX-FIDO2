@@ -8,13 +8,13 @@ KeePassDX-FIDO2 is Ordanexa's independent fork of [Kunzisoft/KeePassDX](https://
 
 The KDBX remains compatible with standard KeePass clients such as KeePassXC. The app encrypts a local copy of the master password using a token-derived key; it does not change the database format or enforce the token as a mandatory database factor.
 
-## Download — 0.2.0
+## Download — 0.2.1
 
-**[Download KeePassDX-FIDO2 0.2.0 APK](https://github.com/ordanexa/KeePassDX-FIDO2/releases/download/v0.2.0/keepassdx-fido2-0.2.0.apk)**
+**[Download latest APK](https://github.com/ordanexa/KeePassDX-FIDO2/releases/latest)**
 
-[Latest release and checksums](https://github.com/ordanexa/KeePassDX-FIDO2/releases/latest) · [All releases](https://github.com/ordanexa/KeePassDX-FIDO2/releases)
+[All releases](https://github.com/ordanexa/KeePassDX-FIDO2/releases)
 
-**0.2.0 is the first regular release**, combining token PIN, biometric-protected PIN storage, NFC/USB unlock and automatic login defaults. Install over the existing FIDO2 app to preserve local enrollment and saved PINs. **Do not uninstall or clear app data.** The package and signing identity remain unchanged.
+**0.2.1** adds automatic best-effort Google Drive refresh on database Open and Reload. The diagnostic alpha was reported working by the owner; automatic Open and Reload require device validation. No extra app or permissions are needed. Provider freshness and conflict-free concurrent writes are not guaranteed. Install over the existing FIDO2 app to preserve local enrollment and saved PINs. **Do not uninstall or clear app data.** The package and signing identity remain unchanged.
 
 | Requirement | Supported scope |
 | --- | --- |

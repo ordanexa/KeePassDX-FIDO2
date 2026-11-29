@@ -26,7 +26,6 @@ import com.kunzisoft.keepass.tasks.ActionRunnable
 import com.kunzisoft.keepass.tasks.ProgressTaskUpdater
 import com.kunzisoft.keepass.utils.AppUtil.getLimits
 import com.kunzisoft.keepass.utils.getBinaryDir
-import com.kunzisoft.keepass.utils.getUriInputStream
 
 class ReloadDatabaseRunnable(
     private val context: Context,
@@ -40,7 +39,7 @@ class ReloadDatabaseRunnable(
     override fun onActionRun() {
         try {
             mDatabase.apply {
-                val databaseStream = context.contentResolver.getUriInputStream(fileUri)
+                val databaseStream = context.contentResolver.getFreshDatabaseInputStream(fileUri)
                     ?: throw UnknownDatabaseLocationException()
                 // Clear before database load
                 clearIndexesAndBinaries(binaryDir)
