@@ -76,6 +76,7 @@ import com.kunzisoft.keepass.view.asError
 import com.kunzisoft.keepass.viewmodels.DatabaseFilesViewModel
 import com.kunzisoft.keepass.viewmodels.SetMainCredentialViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import java.io.FileNotFoundException
 
 class FileDatabaseSelectActivity : DatabaseModeActivity() {
@@ -96,6 +97,8 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
     private var mFileDatabaseHistoryAction: FileDatabaseHistoryAction? = null
 
     private var mDatabaseFileUri: Uri? = null
+    private var startupLoginConsumed = false
+    private var startupLoginJob: Job? = null
 
     private var openDatabaseFileResultLauncher: ExternalFileHelper.OpenFileResultLauncher = registerOpenFile { uri ->
         uri?.let {
@@ -147,7 +150,10 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
 
         // Open database button
         openDatabaseButtonView = findViewById(R.id.open_database_button)
-        openDatabaseButtonView?.setOpenFileClickListener(this, openDatabaseFileResultLauncher)
+        openDatabaseButtonView?.setOnClickListener {
+            consumeStartupLogin()
+            openFile(openDatabaseFileResultLauncher)
+        }
 
         // History list
         val fileDatabaseHistoryRecyclerView = findViewById<RecyclerView>(R.id.file_list)
@@ -178,9 +184,12 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
         }
         fileDatabaseHistoryRecyclerView.adapter = mAdapterDatabaseHistory
 
-        // Load default database the first time
-        databaseFilesViewModel.doForDefaultDatabase { databaseFileUri ->
-            launchMainCredentialActivityWithPath(databaseFileUri)
+        startupLoginConsumed = savedInstanceState?.getBoolean(EXTRA_STARTUP_LOGIN_CONSUMED) ?: false
+        // Preserve upstream explicit-default behavior for external credential requests.
+        if (mSpecialMode != SpecialMode.DEFAULT) {
+            databaseFilesViewModel.doForDefaultDatabase { databaseFileUri ->
+                launchMainCredentialActivityWithPath(databaseFileUri)
+            }
         }
 
         // Retrieve the database URI provided by file manager after an orientation change
@@ -246,6 +255,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
     }
 
     override fun onDatabaseRetrieved(database: ContextualDatabase) {
+        if (database.loaded) consumeStartupLogin()
         launchGroupActivityIfLoaded(database)
     }
 
@@ -275,6 +285,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
      * Create a new database file by calling the content provider
      */
     private fun createNewDatabaseFile() {
+        consumeStartupLogin()
         createDatabaseFile(createDatabaseFileResultLauncher)
     }
 
@@ -285,6 +296,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
     }
 
     private fun launchMainCredentialActivity(databaseUri: Uri, keyFile: Uri?, hardwareKey: HardwareKey?) {
+        consumeStartupLogin()
         try {
             EntrySelectionHelper.doSpecialAction(
                 intent = this.intent,
@@ -358,8 +370,32 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
             overridePendingTransition(0, 0)
     }
 
+    private fun consumeStartupLogin() {
+        startupLoginConsumed = true
+        startupLoginJob?.cancel()
+        startupLoginJob = null
+    }
+
+    override fun onPause() {
+        startupLoginJob?.cancel()
+        startupLoginJob = null
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+
+        if (mSpecialMode == SpecialMode.DEFAULT && !startupLoginConsumed && mDatabase?.loaded != true) {
+            startupLoginJob = lifecycleScope.launch {
+                val uri = mFileDatabaseHistoryAction?.getLastOpenedDatabaseUri()
+                if (!startupLoginConsumed && !isFinishing &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && mDatabase?.loaded != true) {
+                    startupLoginConsumed = true
+                    startupLoginJob = null
+                    uri?.let { launchMainCredentialActivityWithPath(it) }
+                }
+            }
+        }
 
         // Define special title
         specialTitle?.isVisible = this.isContributingUser()
@@ -387,6 +423,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
         super.onSaveInstanceState(outState)
         // to retrieve the URI of a created database after an orientation change
         outState.putParcelable(EXTRA_DATABASE_URI, mDatabaseFileUri)
+        outState.putBoolean(EXTRA_STARTUP_LOGIN_CONSUMED, startupLoginConsumed)
     }
 
     private fun onAssignKeyDialogPositiveClick(mainCredential: MainCredential) {
@@ -458,6 +495,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity() {
 
         private const val TAG = "FileDbSelectActivity"
         private const val EXTRA_DATABASE_URI = "EXTRA_DATABASE_URI"
+        private const val EXTRA_STARTUP_LOGIN_CONSUMED = "EXTRA_STARTUP_LOGIN_CONSUMED"
 
         /*
          * -------------------------

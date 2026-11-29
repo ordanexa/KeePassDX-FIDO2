@@ -814,6 +814,8 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
                         // Add database to recent files
                         if (PreferencesUtil.rememberDatabaseLocations(applicationContext)) {
                             FileDatabaseHistoryAction.getInstance(applicationContext)
+                                .rememberOpenedDatabase(databaseUri)
+                            FileDatabaseHistoryAction.getInstance(applicationContext)
                                 .addOrUpdateDatabaseUri(
                                     databaseUri,
                                     if (PreferencesUtil.rememberKeyFileLocations(
@@ -878,6 +880,8 @@ open class DatabaseTaskNotificationService : LockNotificationService(), Progress
                     if (result.isSuccess) {
                         // Save keyFile in app database
                         if (PreferencesUtil.rememberDatabaseLocations(applicationContext)) {
+                            FileDatabaseHistoryAction.getInstance(applicationContext)
+                                .rememberOpenedDatabase(databaseUri)
                             FileDatabaseHistoryAction.getInstance(applicationContext)
                                 .addOrUpdateDatabaseUri(
                                     databaseUri,

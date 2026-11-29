@@ -8,7 +8,7 @@ KeePassDX-FIDO2 is Ordanexa's independent fork of [Kunzisoft/KeePassDX](https://
 
 The KDBX remains compatible with standard KeePass clients such as KeePassXC. The app encrypts a local copy of the master password using a token-derived key; it does not change the database format or enforce the token as a mandatory database factor.
 
-## Download — 0.2.3
+## Download — 0.2.4
 
 **[Download latest APK](https://github.com/ordanexa/KeePassDX-FIDO2/releases/latest)**
 
@@ -31,6 +31,8 @@ The KDBX remains compatible with standard KeePass clients such as KeePassXC. The
 **Recommended:** In the Google Drive app, mark your KDBX database as **Available offline** on each Android device. This keeps a local copy accessible even without an internet connection. Offline availability is not a guarantee of immediate synchronization: allow Google Drive to synchronize changes before opening or reloading the database on another device. Online-only operation has not yet been verified in the final release test. Avoid simultaneous edits on multiple devices.
 
 ## Everyday login
+
+On normal startup, the last successfully opened database is selected automatically when remembering locations and recent files are enabled. **Cancel** or Back returns to the database selection screen, where you can open another database or create a new one. If no accessible remembered database is available, the selection screen opens instead. Authentication is still required. The Google Drive refresh implementation remains the stable 0.2.3 version; the experimental observer is not included.
 
 1. Select your database. When NFC is available and enabled, **NFC is selected automatically**; otherwise use USB-C. **USB verwenden** and **NFC verwenden** let you change the connection.
 2. With a saved biometric-protected token PIN, **Token + Fingerprint starts automatically**. If only one token has a saved fingerprint PIN, it is selected directly, even if other tokens are enrolled. With several saved fingerprint PINs, **Token wählen** asks which token to use.

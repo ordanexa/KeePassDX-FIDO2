@@ -22,6 +22,7 @@ package com.kunzisoft.keepass.app.database
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.preference.PreferenceManager
 import com.kunzisoft.keepass.hardware.HardwareKey
 import com.kunzisoft.keepass.model.DatabaseFile
 import com.kunzisoft.keepass.settings.PreferencesUtil
@@ -38,6 +39,36 @@ class FileDatabaseHistoryAction(private val applicationContext: Context) {
 
     private val databaseFileHistoryDao =
             AppDatabase.getDatabase(applicationContext).fileDatabaseHistoryDao()
+
+    private val lastOpenedKey = "ordanexa_last_successfully_opened_database"
+
+    internal fun rememberOpenedDatabase(uri: Uri) {
+        if (PreferencesUtil.rememberDatabaseLocations(applicationContext)) {
+            PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                .edit().putString(lastOpenedKey, uri.toString()).apply()
+        }
+    }
+
+    /**
+     * Existing installations migrate from the most recent history entry. Do not open a
+     * different database automatically if the remembered one is no longer accessible.
+     */
+    internal suspend fun getLastOpenedDatabaseUri(): Uri? = withContext(Dispatchers.IO) {
+        if (!PreferencesUtil.rememberDatabaseLocations(applicationContext) ||
+            !PreferencesUtil.showRecentFiles(applicationContext)) return@withContext null
+        try {
+            val stored = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                .getString(lastOpenedKey, null)
+            val entry = if (stored != null) databaseFileHistoryDao.getByDatabaseUri(stored)
+                else databaseFileHistoryDao.getAll().firstOrNull()
+            val uri = entry?.databaseUri?.parseUri()
+            if (uri != null && FileDatabaseInfo(applicationContext, uri).exists) uri else null
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.w(TAG, "Unable to prepare last opened database")
+            null
+        }
+    }
 
     fun getDatabaseFile(
         databaseUri: Uri,
@@ -217,6 +248,9 @@ class FileDatabaseHistoryAction(private val applicationContext: Context) {
                         ?.let { fileDatabaseHistory ->
                             val returnValue = databaseFileHistoryDao.delete(fileDatabaseHistory)
                             if (returnValue > 0) {
+                                val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                                if (prefs.getString(lastOpenedKey, null) == databaseUri.toString())
+                                    prefs.edit().remove(lastOpenedKey).apply()
                                 DatabaseFile(
                                     databaseUri = fileDatabaseHistory.databaseUri.parseUri(),
                                     keyFileUri = fileDatabaseHistory.keyFileUri?.parseUri(),
@@ -263,6 +297,8 @@ class FileDatabaseHistoryAction(private val applicationContext: Context) {
         CoroutineScope(Dispatchers.Main).launch {
             withContext(Dispatchers.IO) {
                 databaseFileHistoryDao.deleteAll()
+                PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                    .edit().remove(lastOpenedKey).apply()
             }
             result?.invoke()
         }

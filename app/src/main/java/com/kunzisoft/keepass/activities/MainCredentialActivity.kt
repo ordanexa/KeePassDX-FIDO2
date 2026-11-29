@@ -269,6 +269,11 @@ class MainCredentialActivity : DatabaseModeActivity() {
         fidoFingerprintButton?.setOnClickListener { startFidoFingerprint() }
         mainCredentialView = findViewById(R.id.activity_password_credentials)
         confirmButtonView = findViewById(R.id.activity_password_open_button)
+        findViewById<View>(R.id.activity_password_cancel_button).apply {
+            visibility = if (intent.getBooleanExtra(EXTRA_FROM_DATABASE_SELECTOR, false) &&
+                mSpecialMode == SpecialMode.DEFAULT) View.VISIBLE else View.GONE
+            setOnClickListener { onDatabaseBackPressed() }
+        }
         infoContainerView = findViewById(R.id.activity_password_info_container)
         coordinatorLayout = findViewById(R.id.activity_password_coordinator_layout)
 
@@ -1052,6 +1057,7 @@ class MainCredentialActivity : DatabaseModeActivity() {
     }
 
     companion object {
+        private const val EXTRA_FROM_DATABASE_SELECTOR = "EXTRA_FROM_DATABASE_SELECTOR"
         private const val FIDO_UNLOCK = 0x7f0f7101
         private const val FIDO_ENROLL = 0x7f0f7102
         private const val FIDO_REMOVE = 0x7f0f7103
@@ -1106,6 +1112,8 @@ class MainCredentialActivity : DatabaseModeActivity() {
             hardwareKey: HardwareKey?
         ) {
             buildAndLaunchIntent(activity, databaseFile, keyFile, hardwareKey) { intent ->
+                if (activity is FileDatabaseSelectActivity)
+                    intent.putExtra(EXTRA_FROM_DATABASE_SELECTOR, true)
                 activity.startActivity(intent)
             }
         }
