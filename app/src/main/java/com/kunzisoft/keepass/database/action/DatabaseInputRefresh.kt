@@ -26,38 +26,67 @@ import android.provider.DocumentsContract
 import com.kunzisoft.keepass.utils.getUriInputStream
 import java.io.InputStream
 
+internal fun Uri.isGoogleDriveDocument(): Boolean =
+    scheme == "content" && authority == "com.google.android.apps.docs.storage"
+
 /**
- * Best-effort Google Drive refresh before opening a database stream.
- * Preserve the metadata/refresh/metadata sequence tested in 0.2.1-alpha.1.
- * This does not guarantee server freshness or protect concurrent writes.
+ * Google Drive can return the old cached stream on the first access.
+ * Request refresh, prime the provider with a bounded encrypted read, then reopen.
+ * This is best effort: the provider does not guarantee server freshness.
+ * Other providers and local files retain their original behavior.
  */
 internal fun ContentResolver.getFreshDatabaseInputStream(uri: Uri?): InputStream? {
-    if (uri != null && uri.scheme == "content" &&
-        uri.authority == "com.google.android.apps.docs.storage" &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-            DocumentsContract.Document.COLUMN_SIZE)
-        fun probeMetadata() {
-            try {
-                query(uri, columns, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        for (column in columns) {
-                            val index = cursor.getColumnIndex(column)
-                            if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index)
-                        }
+    if (uri == null || !uri.isGoogleDriveDocument() ||
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return getUriInputStream(uri)
+
+    val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        DocumentsContract.Document.COLUMN_SIZE)
+    fun probeMetadata() {
+        try {
+            query(uri, columns, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    for (column in columns) {
+                        val index = cursor.getColumnIndex(column)
+                        if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index)
                     }
                 }
-            } catch (_: Exception) {
-                // Metadata is optional; continue with normal stream handling.
             }
+        } catch (_: Exception) {
+            // Metadata may be unavailable offline.
         }
+    }
+    fun requestRefresh() {
         probeMetadata()
         try {
             refresh(uri, null, null)
         } catch (_: Exception) {
-            // Unsupported or offline provider: still attempt normal file access.
+            // Unsupported or offline provider: normal stream access remains available.
         }
         probeMetadata()
     }
+
+    requestRefresh()
+    try {
+        getUriInputStream(uri)?.use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            var remaining = 8 * 1024 * 1024
+            while (remaining > 0) {
+                val count = stream.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count <= 0) break
+                remaining -= count
+            }
+        }
+    } catch (_: Exception) {
+        // The definitive open below reports any actual read failure.
+    }
+    // Give an asynchronous provider refresh a short opportunity to complete.
+    // This runs on the database worker, not the UI thread.
+    try {
+        Thread.sleep(750L)
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw e
+    }
+    requestRefresh()
     return getUriInputStream(uri)
 }

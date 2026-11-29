@@ -46,6 +46,7 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.GravityCompat
 import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -54,6 +55,7 @@ import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.timepicker.MaterialTimePicker.Builder
 import com.kunzisoft.keepass.BuildConfig
 import com.kunzisoft.keepass.R
+import com.kunzisoft.keepass.activities.dialogs.DatabaseChangedDialogFragment
 import com.kunzisoft.keepass.activities.dialogs.GroupDialogFragment
 import com.kunzisoft.keepass.activities.dialogs.GroupEditDialogFragment
 import com.kunzisoft.keepass.activities.dialogs.MainCredentialDialogFragment
@@ -127,6 +129,8 @@ import com.kunzisoft.keepass.viewmodels.SearchViewModel
 import com.kunzisoft.keepass.viewmodels.UserVerificationViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.EnumSet
 
@@ -282,10 +286,30 @@ class GroupActivity : DatabaseLockActivity() {
 
     override fun manageDatabaseInfo(): Boolean = true
 
+    override fun allowAutomaticDatabaseReload(): Boolean =
+        mSpecialMode == SpecialMode.DEFAULT && !credentialResultLaunched &&
+            !isFinishing && activeActionMode == null &&
+            !supportFragmentManager.isStateSaved &&
+            supportFragmentManager.fragments.none {
+                it is DialogFragment && it.isVisible && it !is DatabaseChangedDialogFragment
+            }
+
     override fun errorCoordinatorView(): View? = coordinatorError
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    delay(15000L)
+                    if (allowAutomaticDatabaseReload() &&
+                        mDatabase?.fileUri?.authority == "com.google.android.apps.docs.storage") {
+                        mDatabaseViewModel.checkChanges(true)
+                    }
+                }
+            }
+        }
 
         // Construct main view
         setContentView(layoutInflater.inflate(R.layout.activity_group, null))
