@@ -82,7 +82,6 @@ import com.kunzisoft.keepass.credentialprovider.UserVerificationData
 import com.kunzisoft.keepass.credentialprovider.UserVerificationHelper.Companion.checkUserVerification
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasskeyHelper.buildPasskeyResponseAndSetResult
 import com.kunzisoft.keepass.credentialprovider.passkey.util.PasswordHelper.buildPasswordResponseAndSetResult
-import com.kunzisoft.keepass.database.action.isGoogleDriveDocument
 import com.kunzisoft.keepass.database.ContextualDatabase
 import com.kunzisoft.keepass.database.element.DateInstant
 import com.kunzisoft.keepass.database.element.EntryId
@@ -130,8 +129,6 @@ import com.kunzisoft.keepass.viewmodels.SearchViewModel
 import com.kunzisoft.keepass.viewmodels.UserVerificationViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.EnumSet
 
@@ -300,18 +297,6 @@ class GroupActivity : DatabaseLockActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (isActive) {
-                    if (allowAutomaticDatabaseReload() &&
-                        mDatabase?.fileUri?.isGoogleDriveDocument() == true) {
-                        mDatabaseViewModel.checkChanges(true)
-                    }
-                    delay(15000L)
-                }
-            }
-        }
 
         // Construct main view
         setContentView(layoutInflater.inflate(R.layout.activity_group, null))
